@@ -1,0 +1,214 @@
+================================================================================
+HƯỚNG DẪN TẠO PCB LAYOUT TRONG PROTEUS (ISIS + ARES)
+Dự án: ESP32 DevKit V1 + GY-BME280-3.3 (I2C)
+Phương án: Cắm 2 module qua FEMALE HEADER (board trung gian, không hàn
+           trực tiếp chip, có thể tháo module ra bảo trì/viva)
+File tham chiếu: pcb.pdf, pcb_revised_no_external_pullups.pdf
+================================================================================
+
+--------------------------------------------------------------------------------
+0. Ý TƯỞNG THIẾT KẾ (đọc trước khi làm)
+--------------------------------------------------------------------------------
+Board PCB này KHÔNG chứa ESP32 hay BME280. Nó chỉ là board "đế" (carrier /
+breakout carrier) gồm:
+  - 1 female header 2x19 (hoặc 2x15 tuỳ bản DevKit V1) để cắm ESP32 DevKit V1
+  - 1 female header 1x6 hoặc 1x8 để cắm hàng chân GY-BME280-3.3
+  - 1 female header 1x4 (tuỳ chọn) để đưa USB-C của ESP32 lên mặt trên,
+    hoặc khoét lỗ cho USB thò ra ngoài
+  - 1 tụ C1 = 100nF lọc nguồn 3V3 gần header BME280 (tuỳ chọn nhưng nên có)
+  - KHÔNG có R kéo I2C ngoài (module GY-BME280 đã có sẵn 4.7k onboard -
+    xem pcb_revised_no_external_pullups.pdf)
+
+Toàn bộ kết nối đi thẳng từ chân female header ESP32 sang chân female header
+BME280 theo bảng ở mục 2. Vì vậy bước quan trọng nhất là footprint của
+female header phải khớp đúng pitch 2.54mm và khoảng cách 2 hàng chân ESP32.
+
+--------------------------------------------------------------------------------
+1. CHUẨN BỊ LIBRARY & FOOTPRINT (trong Proteus)
+--------------------------------------------------------------------------------
+Bạn nói đã có library của cả 2 linh kiện. Trong Proteus, "library có sẵn"
+thường chỉ là SYMBOL (mô phỏng ISIS), chưa chắc có PACKAGE (footprint ARES).
+Kiểm tra & xử lý:
+
+1.1 Mở ISIS -> P (Pick Devices) -> tìm:
+    - "ESP32 DEVKIT V1" (hoặc ESP32-WROOM-32, CONN header nếu tự vẽ)
+    - "BME280" / "GY-BME280"
+    - "HEADER-MA-2X19" (male) -> ta dùng bản FEMALE: "HEADER-FEMALE-2X19"
+      Nếu không có: Pick "CONN-SIL-2X19" rồi gán package, hoặc tự make
+      package ở mục 1.3.
+    - "CAP" 100nF (package 1206 hoặc TL5W-2.54 nếu dùng tụ xuyên lỗ)
+
+1.2 Package mặc định cần kiểm tra trong ARES:
+    - Female header 2.54mm: tên thường gặp "HDR1X6", "CONNHDR2X19",
+      "ULP2.54_2X19_FEMALE". Nếu library của bạn thiếu package FEMALE,
+      dùng package của header đực cùng số chân (footprint chỉ là các pad
+      tròn đường kính ~1.8-2.0mm, khoan 1.0mm) — về mặt điện/ cơ khí y hệt,
+      chỉ khác ghi chú silkscreen. Đây là mẹo phổ biến: pad thì giống nhau,
+      cái "lọ nhựa" female không hiện trên footprint.
+
+1.3 Tự tạo package FEMALE HEADER bằng Library -> New Package (bắt buộc nếu
+    thư viện của bạn không có):
+    a. Component mode: 2D graphics -> đặt tên "HDR-FEMALE-2X19-2.54"
+    b. Add pads (P): Round pad, Drill 1.0mm, Pad dia 1.8mm, Pitch 2.54mm
+       - Hàng 1: 19 pad, spacing 2.54mm
+       - Hàng 2: cách hàng 1 đúng 2.54mm (tâm-pad đến tâm-pad) => tổng
+         khoảng cách 2 hàng = 2.54mm (pitch chuẩn DevKit V1; lưu ý một số
+         clone rộng 2.54mm giữa 2 hàng, ĐO THƯỚC KLING thực tế trước khi vẽ!
+         Đo bằng kẹp: tâm lỗ hàng trái -> tâm lỗ hàng phải)
+    c. Silkscreen: vẽ hình chữ nhật bao quanh + đánh dấu pin 1 (chấm tròn)
+    d. Gán Technology: THROUGHPIN (mặc định)
+    Lặp lại cho HDR-FEMALE-1X6 (BME280) và HDR-FEMALE-1X4 (nếu dùng).
+
+1.4 QUAN TRỌNG - Kích thước ESP32 DevKit V1 thật (để board vừa hộp/không lệch):
+    - Board DevKit V1: 27 x 54 mm, dày ~11mm tính cả header đực+hệ thống
+    - Khi cắm vào female header, MODULE NẰM NGỬA lên trên board, cao thêm
+      ~10-12mm so với mặt board. Chừa vùng trống không đặt linh kiện khác
+      dưới bóng ESP32 (vùng keep-out).
+    - BME280 GY-module: 15 x 19 mm, cắm song song hoặc vuông góc tuỳ layout.
+
+--------------------------------------------------------------------------------
+2. SƠ ĐỒ NỐI (netlist) - chép đúng vào ISIS trước khi Update from schematic
+--------------------------------------------------------------------------------
+Nguyên tắc: mỗi chân female header mang đúng tên net của chân ESP32/BME280.
+
+Header J1 (ESP32 DevKit V1, female 2x19) -- chỉ dùng các chân sau:
+    Net 3V3   : ESP32 pin "3V3"          -> J1.3V3
+    Net GND   : ESP32 pin "GND"          -> J1.GND (nối nhiều chỗ)
+    Net SDA   : ESP32 GPIO21             -> J1.21
+    Net SCL   : ESP32 GPIO22             -> J1.22
+    (Các chân còn lại của J1 để FLOATING - không nối gì. Proteus sẽ báo
+     unconnected pin warning: chấp nhận được, hoặc tắt bằng
+     Design Rule -> Unconnected -> Warning off cho các pin đó.)
+
+Header J2 (GY-BME280, female 1x6, thứ tự chân từ module: VCC GND SCL SDA CSB SDO):
+    J2.1 VCC -> net 3V3
+    J2.2 GND -> net GND
+    J2.3 SCL -> net SCL
+    J2.4 SDA -> net SDA
+    J2.5 CSB -> net 3V3   (chọn chế độ I2C, kéo lên nguồn theo datasheet)
+    J2.6 SDO -> net GND   (địa chỉ I2C = 0x76)
+
+Tụ C1 100nF: chân 1 -> net 3V3, chân 2 -> net GND, đặt sát J2.
+
+USB (J3, tuỳ chọn): nếu muốn cổng USB-C của ESP32 nằm ngang mặt board thay vì
+cắm đứng, hãy đo vị trí USB thực tế và đặt một female header 1x4 hoặc cắt lỗ
+rectangular (Board Cut-out / Slot tool trong ARES) ngay tại vị trí cổng USB.
+Đơn giản nhất cho đề tài viva: KHÔNG cắt lỗ, cắm ESP32 sao cho USB hướng ra
+biên board, và cắt bo mạch theo đường bao (Board Outline) chừa nhô ra 5mm.
+
+--------------------------------------------------------------------------------
+3. VẼ SCHEMATIC TRONG ISIS (bước bắt buộc trước khi sang ARES)
+--------------------------------------------------------------------------------
+3.1 New Project -> ISIS schematic only (hoặc Both, bỏ qua PCB template trắng).
+3.2 Đặt linh kiện (phím P):
+    - J1: HEADER-FEMALE-2X19 (symbol generic, gán package mục 1.3)
+    - J2: HEADER-FENAME-1X6
+    - C1: CAP-CERIMPL / CAP, value 100nF, package 1206 hoặc TP
+3.3 Nối dây theo mục 2. Dùng WIRE (phím W). Đặt nhãn net bằng LABEL (phím L)
+    cho gọn: 3V3, GND, SDA, SCL.
+3.4 Gán package cho từng symbol: click đúp symbol -> Package -> chọn package
+    đã tạo/gán ở mục 1. Kiểm tra màu package không còn đỏ (thiếu package).
+3.5 Compile/Design Rules check: Tools -> Electrical Rule Report. Chỉ chấp nhận
+    cảnh báo "unconnected pin" ở các chân ESP32 không dùng. Không được có lỗi
+    short/duplicate net.
+3.6 Lưu file .DNS.
+
+--------------------------------------------------------------------------------
+4. CHUYỂN SANG ARES (Layout PCB)
+--------------------------------------------------------------------------------
+4.1 Từ ISIS: Design -> Netlist to ARES PCB (hoặc File -> New in Ares rồi
+    Import Netlist). Xác nhận J1, J2, C1 xuất hiện bên phải màn hình ARES.
+4.2 Khai báo khổ board:
+    - Chọn chế độ "2D Graphics", layer "Board Edge"
+    - Tool "Board Outline": kẻ hình chữ nhật 60 x 80 mm (đủ cho DevKit 54mm
+      chiều dài + header + margin). Nhỏ hơn cũng được (50x70) nhưng phải
+      chứa hết vùng keep-out của 2 module.
+4.3 Đặt Grid: View -> Grids -> Fine 0.1 inch (2.54mm) để snap pad chuẩn.
+    Đơn vị đo: chuyển sang mm (System -> Units) để dễ đối chiếu PDF.
+
+--------------------------------------------------------------------------------
+5. ĐẶT LINH KIỆN (PLACE) - tuân theo pcb_revised_no_external_pullups.pdf
+--------------------------------------------------------------------------------
+5.1 J1 (female ESP32) đặt gần giữa-trái board, đánh dấu pin 1 quay về góc
+    có ghi "PIN1" bằng silkscreen.
+5.2 J2 (female BME280) đặt bên phải J1, cách J1 >= 25mm (chừa chỗ module
+    BME280 nằm giữa mà không chạm thân ESP32). Có thể xoay 90° nếu thích
+    module BME280 cắm dọc theo cạnh board.
+5.3 C1 đặt sát chân VCC/GND của J2 (<= 5mm) — đây là lý do tồn tại của C1.
+5.4 Bật 3D để xem trước: Tools -> 3D Viewer -> gán model "HEADER-FEMALE"
+    cho J1/J2 (Proteus có sẵn 3D header). Kiểm tra:
+    - Module ESP32 cắm xuống có đè lên C1 không? (cao 10mm, tránh)
+    - Module BME280 có va thân ESP32 không?
+    Nếu va: tăng khoảng cách J1-J2.
+5.5 Vẽ KEEP-OUT: layer "Keep-out" (2D Graphics) khoanh vùng dưới bóng ESP32
+    và BME280 — không route đồng/đặt pad trong đó ngoại trừ pad của J1/J2.
+
+--------------------------------------------------------------------------------
+6. ROUT (ĐI ĐƯỜNG) - thông số lấy từ pcb.pdf
+--------------------------------------------------------------------------------
+6.1 Thiết lập rule: Tools -> Design Parameters -> Design Rules:
+    - Track width Power (3V3, GND): 1.0 mm
+    - Track width Signal (SDA, SCL): 0.5 mm
+    - Clearance: >= 0.3mm (mặc định 0.3 fine)
+    - Layer: TOP + BOTTOM (2 lớp, stackup chuẩn JLCPCB như pcb.pdf)
+6.2 Thứ tự route:
+    a. Nối GND trước: J1.GND -> J2.2 -> C1.2, sau đó phủ GND HATCH (Power
+       Planes tool -> Polygon, layer BOTTOM, net GND) toàn mặt dưới.
+    b. 3V3: J1.3V3 -> J2.1 -> J2.5(CSB) -> C1.1, width 1.0mm, đi ngắn nhất.
+    c. SDA: J1.21 -> J2.4, width 0.5mm, mặt TOP.
+    d. SCL: J1.22 -> J2.3, width 0.5mm, mặt TOP, chạy SONG SONG sát SDA
+       (đôi dây xoắn tư tưởng I2C) và TRÁNH xa mép board/cạnh USB để giảm
+       nhiễu; giữ < 20cm tổng chiều dài (theo wiring.md).
+    e. SDO: J2.6 -> GND plane (via ngắn).
+6.3 Quy tắc tay nghề:
+    - Góc cua 45° hoặc cung tròn, không bẻ góc vuông (tránh phản xạ/nứt ăn mòn).
+    - Via: drill 0.8 / pad 1.6 mặc định; hạn chế via trên line SDA/SCL.
+    - Không chạy signal song song dài cạnh 3V3 switching (ở đây tải nhẹ nên ít nghiêm trọng).
+    - Silkscreen: ghi "ESP32 FEMALE 2X19 PIN1->", "BME280 FEMALE 1X6",
+      "REV.1 NO EXTERNAL PULLUPS", tên SV/MSSV, ngày. Layer "Component Names"
+      hoặc vẽ text ở 2D Graphics layer Silk/TOP.
+6.4 Sau khi route xong: Tools -> Design Rule Check (DRC) -> phải 0 error.
+    Các warning "unconnected" ở chân J1 không dùng: ignore hợp lệ.
+
+--------------------------------------------------------------------------------
+7. XUẤT FILE & SẢN XUẤT (đối chiếu chi phí ước tính trong pcb.pdf ~2-4$/5 board)
+--------------------------------------------------------------------------------
+7.1 Output -> Gerber Files (RS-274X): chọn tất cả layer TOP/BOTTOM/Drill/
+    BoardOutline/SilkTop/SilkBottom/Drill(NPTH). Kiểm tra lại gerber viewer.
+7.2 Output -> NC Drill: đơn vị mm, format 4:4.
+7.3 Upload JLCPCB/Szlcfcb: 2 layer, FR-4, 1.6mm, green, panel nếu board nhỏ.
+7.4 BOM chỉ có: J1 female 2x19, J2 female 1x6 (+ J3 optional), C1 100nF.
+    MUA THÊM HEADER ĐỰC chưa hàn sẵn cho module nếu module chưa có chân.
+
+--------------------------------------------------------------------------------
+8. LỖI HAY GẶP RIÊNG VỚI BOARD "CẮM QUA FEMALE HEADER"
+--------------------------------------------------------------------------------
+8.1 Sai khoảng cách 2 hàng chân ESP32: DevKit V1 clone có hàng rộng 2.54mm
+    (chuẩn) nhưng một số bản lỗi/bo khác là 2.54 GIỮA TÂM PAD; luôn ĐO THỰC
+    TẾ bằng kẹp trước khi in footprint. File pdf revised đã nhấn mạnh điểm này.
+8.2 Module cắm xuống bị kênh vì pad female quá nhỏ: pad >= 1.8mm, drill 1.0mm
+    để chân đực (0.64mm vuông) lọt thoải mái.
+8.3 Quên net CSB/SDO: CSB phải nối 3V3, SDO nối GND — thiếu thì sensor im lặng
+    (firmware i2c_check sẽ báo Found 0 devices).
+8.4 Đặt linh kiện dưới bóng module: module ESP32 cao ~12mm tính từ mặt board,
+    nhưng bản thân PCB DevKit dài 54mm che kín vùng dưới nó — tuyệt đối không
+    đặt header/linh kiện khác trong vùng đó (không cắm xuống được).
+8.5 USB không thò ra ngoài: bố trí J1 sao cho đầu USB của DevKit vượt ra ngoài
+    đường Board Outline, hoặc cắt slot (2D Graphics -> Board Cut-out).
+8.6 Update từ schematic sang ARES bị mất package: nhớ gán package TRƯỚC khi
+    Netlist to ARES; nếu sửa footprint sau đó nhớ Re-import.
+8.7 Proteus không mô phỏng được ESP32: board này chỉ để sản xuất vật lý;
+    mô phỏng logic nên làm trên Arduino IDE + i2c_check.ino (đã có trong repo).
+
+--------------------------------------------------------------------------------
+9. CHECKLIST TRƯỚC KHI XUẤT GERBER
+--------------------------------------------------------------------------------
+[ ] J1, J2 footprint đo khớp module thật (thử cắm giấy/in 1:1)
+[ ] Netlist: 3V3, GND, SDA(GPIO21), SCL(GPIO22), CSB->3V3, SDO->GND
+[ ] C1 sát J2, không va bóng module
+[ ] Track power 1.0mm, signal 0.5mm
+[ ] GND plane mặt dưới liền mạch, không bị cắt bởi track signal
+[ ] DRC = 0 error
+[ ] Pin 1 silkscreen rõ, USB hướng ra biên
+[ ] Ghi Rev.1, không có pullup ngoài (khớp pcb_revised_no_external_pullups.pdf)
+================================================================================
